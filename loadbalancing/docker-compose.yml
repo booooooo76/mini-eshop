@@ -1,0 +1,80 @@
+name: mini-eshop-lb
+
+x-aws-env: &aws-env
+  AWS_ENDPOINT_URL: http://localstack:4566
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: us-east-1
+  TABLE_NAME: Reviews
+
+x-app: &app
+  image: mini-eshop-lb-app:local
+  pull_policy: never
+  restart: "no"
+  depends_on:
+    init-table:
+      condition: service_completed_successfully
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+    interval: 5s
+    timeout: 3s
+    retries: 3
+    start_period: 5s
+
+services:
+  localstack:
+    image: localstack/localstack:4.14.0
+    environment:
+      SERVICES: dynamodb
+      AWS_DEFAULT_REGION: us-east-1
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  init-table:
+    image: mini-eshop-lb-app:local
+    build:
+      context: ..
+      dockerfile: loadbalancing/app/Dockerfile
+    command: ["python", "-u", "init_table.py"]
+    environment: *aws-env
+    depends_on:
+      localstack:
+        condition: service_healthy
+
+  app1:
+    <<: *app
+    environment:
+      <<: *aws-env
+      INSTANCE_ID: app1
+    ports:
+      - "8091:8000"
+
+  app2:
+    <<: *app
+    environment:
+      <<: *aws-env
+      INSTANCE_ID: app2
+    ports:
+      - "8092:8000"
+
+  app3:
+    <<: *app
+    environment:
+      <<: *aws-env
+      INSTANCE_ID: app3
+    ports:
+      - "8093:8000"
+
+  nginx:
+    image: nginx:1.28.3-alpine
+    ports:
+      - "8090:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app1
+      - app2
+      - app3
