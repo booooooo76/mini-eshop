@@ -63,6 +63,7 @@ mini-eshop/
 ├── k8s/                      # маніфести Kubernetes (по одному файлу на об'єкт)
 ├── helm/mini-eshop/          # Helm-чарт: ті самі об'єкти у вигляді шаблонів
 ├── serverless/               # відгуки як AWS Lambda + API Gateway + DynamoDB у LocalStack
+├── loadbalancing/            # ті самі відгуки: 3 контейнери за nginx (балансування, відмовостійкість)
 ├── docker-compose.yml
 └── MiniEshop.slnx
 ```
@@ -424,6 +425,14 @@ curl -s localhost:8080/metrics | grep http_requests_total
 
 ```bash
 cd serverless && docker compose up -d && bash deploy.sh && bash test-api.sh
+```
+
+## Балансування навантаження (nginx)
+
+У папці `loadbalancing/` той самий код відгуків працює як три контейнери (`app1–3`, кожен повертає свій ідентифікатор у `X-Instance-Id`) за nginx з round robin, повтором на інший екземпляр і `/health`. Дані зберігаються в спільній DynamoDB у LocalStack. Опис, експерименти з відмовою екземпляра й порівняння з роботою без балансування — у [`loadbalancing/README.md`](loadbalancing/README.md).
+
+```bash
+cd loadbalancing && docker compose up -d --build && python traffic.py -n 300 && bash failover.sh
 ```
 
 ## Відомі обмеження
