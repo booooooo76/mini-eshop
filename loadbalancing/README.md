@@ -66,7 +66,12 @@ docker compose ps                  # app1–3 healthy, init-table Exited (0)
 curl -i localhost:8090/whoami      # X-Instance-Id змінюється з кожним запитом
 ```
 
-Порти: **8090** — nginx (з балансуванням), **8091–8093** — app1–app3 напряму (без балансування). Зупинити все: `docker compose down`.
+Порти:
+- **8090** — nginx (з балансуванням);
+- **8091–8093** — app1–app3 напряму (без балансування);
+- **4567** — LocalStack (DynamoDB, CloudWatch, SNS, SQS) для AWS CLI.
+
+Зупинити все: `docker compose down`. Після зміни `nginx/nginx.conf` при запущеному стеку виконайте `docker compose exec nginx nginx -s reload`: файл примонтовано, і `docker compose up` контейнер nginx не перезапускає.
 
 ## Експерименти
 
@@ -94,10 +99,14 @@ docker compose logs nginx | grep ", "                            # запити,
 ## Юніт-тести
 
 ```bash
-python -m unittest discover -s tests -v     # 9 тестів, без Docker і LocalStack
+python -m unittest discover -s tests -v     # 16 тестів, без Docker і LocalStack
 ```
 
-Тести перевіряють перетворення HTTP-запиту на подію, `X-Instance-Id` у кожній відповіді, `/whoami`, `/health` (200 і 503) і CRUD через `lambda_handler` з фейковою таблицею.
+Тести перевіряють перетворення HTTP-запиту на подію, `X-Instance-Id` у кожній відповіді, `/whoami`, `/health` (200 і 503) і CRUD через `lambda_handler` з фейковою таблицею. Ще 7 тестів стосуються метрик CloudWatch і `/chaos` (див. нижче).
+
+## Метрики CloudWatch і Alarm
+
+Екземпляри також публікують свої метрики (запити, помилки, час обробки) у CloudWatch у тому ж LocalStack, а два Alarm стежать за часткою помилок і затримкою. Для перевірки Alarm є `/chaos`, яким вмикаються штучні збої. Опис, скрипти, сценарій навантаження й графіки — у [`cloudwatch/README.md`](cloudwatch/README.md).
 
 ## Знахідки й обмеження
 

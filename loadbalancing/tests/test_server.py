@@ -73,6 +73,12 @@ class HttpServerTests(unittest.TestCase):
         handler._table = FakeTable()
         self.healthy = True
         server.check_table = self.fake_check
+        server.chaos.update(failRate=0.0, delayMs=0)
+        server.publisher = None
+
+    def tearDown(self):
+        server.chaos.update(failRate=0.0, delayMs=0)
+        server.publisher = None
 
     def fake_check(self):
         if not self.healthy:
@@ -113,6 +119,34 @@ class HttpServerTests(unittest.TestCase):
 
     def test_unknown_route_returns_404(self):
         self.assertEqual(self.call("GET", "/other")[0], 404)
+
+    def test_chaos_fail_rate_one_returns_500(self):
+        status, _, body = self.call("POST", "/chaos", {"failRate": 1})
+        self.assertEqual((status, body["failRate"]), (200, 1))
+        self.assertEqual(self.call("GET", "/reviews")[0], 500)
+        self.assertEqual(self.call("GET", "/health")[0], 200)
+        self.call("POST", "/chaos", {"failRate": 0})
+        self.assertEqual(self.call("GET", "/reviews")[0], 200)
+
+    def test_chaos_rejects_bad_values(self):
+        self.assertEqual(self.call("POST", "/chaos", {"failRate": 2})[0], 400)
+        self.assertEqual(self.call("POST", "/chaos", {"delayMs": -1})[0], 400)
+        self.assertEqual(self.call("GET", "/chaos")[2]["failRate"], 0.0)
+
+    def test_requests_are_recorded_but_service_paths_are_not(self):
+        recorded = []
+
+        class Recorder:
+            def record(self, status, latency_ms):
+                recorded.append(status)
+
+        server.publisher = Recorder()
+        self.call("GET", "/reviews")
+        self.call("GET", "/other")
+        self.call("GET", "/health")
+        self.call("GET", "/whoami")
+        self.call("GET", "/chaos")
+        self.assertEqual(recorded, [200, 404])
 
 
 if __name__ == "__main__":

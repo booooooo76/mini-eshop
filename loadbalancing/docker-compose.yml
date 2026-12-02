@@ -7,6 +7,10 @@ x-aws-env: &aws-env
   AWS_DEFAULT_REGION: us-east-1
   TABLE_NAME: Reviews
 
+x-metrics-env: &metrics-env
+  METRICS_NAMESPACE: MiniEshop/Reviews
+  METRICS_FLUSH_SECONDS: "10"
+
 x-app: &app
   image: mini-eshop-lb-app:local
   pull_policy: never
@@ -25,8 +29,10 @@ services:
   localstack:
     image: localstack/localstack:4.14.0
     environment:
-      SERVICES: dynamodb
+      SERVICES: dynamodb,cloudwatch,sns,sqs
       AWS_DEFAULT_REGION: us-east-1
+    ports:
+      - "4567:4566"
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
       interval: 5s
@@ -47,7 +53,7 @@ services:
   app1:
     <<: *app
     environment:
-      <<: *aws-env
+      <<: [*aws-env, *metrics-env]
       INSTANCE_ID: app1
     ports:
       - "8091:8000"
@@ -55,7 +61,7 @@ services:
   app2:
     <<: *app
     environment:
-      <<: *aws-env
+      <<: [*aws-env, *metrics-env]
       INSTANCE_ID: app2
     ports:
       - "8092:8000"
@@ -63,7 +69,7 @@ services:
   app3:
     <<: *app
     environment:
-      <<: *aws-env
+      <<: [*aws-env, *metrics-env]
       INSTANCE_ID: app3
     ports:
       - "8093:8000"
