@@ -13,6 +13,7 @@ parser.add_argument("-c", "--concurrency", type=int, default=4)
 parser.add_argument("--duration", type=float, default=0, help="run for N seconds instead of a fixed count")
 parser.add_argument("--timeline", action="store_true", help="print one line per second")
 parser.add_argument("--timeout", type=float, default=5)
+parser.add_argument("--rps", type=float, default=0, help="limit to N requests per second in total (0 = as fast as possible)")
 args = parser.parse_args()
 
 url = urlsplit(args.url)
@@ -25,6 +26,7 @@ latencies = []
 per_second = collections.defaultdict(collections.Counter)
 sent = 0
 start = time.time()
+next_slot = start
 
 
 def one_request():
@@ -42,7 +44,7 @@ def one_request():
 
 
 def worker():
-    global sent
+    global sent, next_slot
     while True:
         with lock:
             if args.duration:
@@ -51,6 +53,14 @@ def worker():
             elif sent >= args.requests:
                 return
             sent += 1
+            slot = 0
+            if args.rps:
+                slot = max(time.time(), next_slot)
+                next_slot = slot + 1 / args.rps
+        if slot:
+            time.sleep(max(0.0, slot - time.time()))
+            if args.duration and time.time() - start >= args.duration:
+                return
         status, instance, latency, error = one_request()
         second = int(time.time() - start)
         with lock:

@@ -435,6 +435,14 @@ cd serverless && docker compose up -d && bash deploy.sh && bash test-api.sh
 cd loadbalancing && docker compose up -d --build && python traffic.py -n 300 && bash failover.sh
 ```
 
+## Метрики CloudWatch (LocalStack)
+
+Ті самі три екземпляри публікують метрики (`Requests`, `Errors`, `ErrorRate`, `Latency`) у CloudWatch через `PutMetricData`. Два CloudWatch Alarm (частка помилок > 5%, середній час > 200 мс) надсилають сповіщення в SNS → SQS. Скрипти читають метрики через `GetMetricStatistics`/`GetMetricData`, проганяють навантаження зі штучними збоями (`/chaos`) і малюють графіки. Опис — у [`loadbalancing/cloudwatch/README.md`](loadbalancing/cloudwatch/README.md).
+
+```bash
+cd loadbalancing && bash cloudwatch/setup-alarms.sh && bash cloudwatch/scenario.sh && python cloudwatch/plot.py
+```
+
 ## Відомі обмеження
 
 - Схема БД створюється через `EnsureCreated()`, а не EF Core-міграції (достатньо для лабораторної, але не для продакшену).
